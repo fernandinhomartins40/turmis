@@ -1,0 +1,1 @@
+{"name":"turmis-fabrica","private":true,"type":"module","dependencies":{"esbuild":"^0.28.2","sculta-3d":"^0.6.0","three":"^0.188.0","three-mesh-bvh":"^0.10.1"}}

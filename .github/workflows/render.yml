@@ -1,0 +1,51 @@
+name: Render dos Turmis
+on:
+  workflow_dispatch:
+    inputs:
+      personagem: { description: 'Ex.: 001-Tico', default: '001-Tico' }
+      lado: { description: 'Tamanho em pixels', default: '1254' }
+      amostras: { description: 'Qualidade (amostras)', default: '160' }
+permissions: { contents: read }
+jobs:
+  modelo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: fabrica } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts && mkdir -p saida
+      - run: node montar.mjs "$P"
+        env: { P: '${{ inputs.personagem }}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: modelo, path: 'fabrica/saida/*.glb', if-no-files-found: error }
+  foto:
+    needs: modelo
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: arte, clipe: Estilo, ang: -18 }
+          - { nome: frente, clipe: Repouso, ang: 0 }
+          - { nome: perfil, clipe: Repouso, ang: 90 }
+          - { nome: costas, clipe: Repouso, ang: 180 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: modelo, path: fabrica/saida }
+      - id: blender
+        uses: actions/cache@v4
+        with: { path: blender, key: blender-4.5.18-linux }
+      - if: steps.blender.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfO https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz
+          curl -sSf https://download.blender.org/release/Blender4.5/blender-4.5.18.sha256 | grep linux-x64.tar.xz | sha256sum -c -
+          mkdir -p blender && tar xf blender-4.5.18-linux-x64.tar.xz -C blender --strip-components=1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 libice6 libegl1
+      - run: ./blender/blender -b --factory-startup -P fabrica/blender_foto.py -- "$P" "$C" 0.1 "$P-$N.png" "$L" "$A" "$G" | grep -v '^Fra:' && test -s "$P-$N.png"
+        env: { P: '${{ inputs.personagem }}', L: '${{ inputs.lado }}', A: '${{ inputs.amostras }}', N: '${{ matrix.nome }}', C: '${{ matrix.clipe }}', G: '${{ matrix.ang }}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'foto-${{ matrix.nome }}', path: '*.png', if-no-files-found: error }
